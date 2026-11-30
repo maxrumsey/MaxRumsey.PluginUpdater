@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net481</TargetFramework>
+		<LangVersion>12.0</LangVersion>
+		<Nullable>enable</Nullable>
+		<PlatformTarget>x86</PlatformTarget>
+		<EnableNETAnalyzers>true</EnableNETAnalyzers>
+		<AnalysisMode>Recommended</AnalysisMode>
+
+		<!--
+			Like Updater.dll: AssemblyVersion is FIXED FOREVER so every plugin's copy binds to the first one loaded and
+			there is one telemetry pipeline per process. Additive-only API. Use FileVersion for releases.
+		-->
+		<AssemblyVersion>1.0.0.0</AssemblyVersion>
+		<FileVersion>1.0.0.0</FileVersion>
+		<InformationalVersion>1.0.0</InformationalVersion>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<!--
+			These pull in System.Diagnostics.DiagnosticSource 10 and Microsoft.Extensions.* 10, newer than the versions
+			vatSys.exe.config pins. Ship every DLL from this project's output next to it; DependencyResolver loads them.
+		-->
+		<PackageReference Include="OpenTelemetry" Version="1.20.1" />
+		<PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.20.1" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\MaxRumsey.PluginUpdater\MaxRumsey.PluginUpdater.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<InternalsVisibleTo Include="MaxRumsey.PluginUpdater.Tests" />
+	</ItemGroup>
+</Project>

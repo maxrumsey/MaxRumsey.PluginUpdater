@@ -1,0 +1,47 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net481</TargetFramework>
+		<LangVersion>12.0</LangVersion>
+		<Nullable>enable</Nullable>
+		<PlatformTarget>x86</PlatformTarget>
+		<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+		<EnableNETAnalyzers>true</EnableNETAnalyzers>
+		<AnalysisMode>Recommended</AnalysisMode>
+		<VatSysDir>$(MSBuildProgramFiles32)\vatSys</VatSysDir>
+		<UseWindowsForms>true</UseWindowsForms>
+
+		<!--
+			AssemblyVersion is FIXED FOREVER. Every plugin ships its own copy of this DLL; a fixed identity makes
+			every copy bind to the first one loaded, so there is exactly one UpdaterTracker per process.
+			Consequence: the public API must only ever grow (additive changes only).
+			Use FileVersion / InformationalVersion for releases.
+		-->
+		<AssemblyVersion>1.0.0.0</AssemblyVersion>
+		<FileVersion>1.0.0.0</FileVersion>
+		<InformationalVersion>1.0.0</InformationalVersion>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<!-- In-box MEF, the same assembly vatSys and plugin [Export] attributes use. -->
+		<Reference Include="System.ComponentModel.Composition" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- Framework-only references: no extra NuGet runtime deps that could clash with versions vatSys has loaded. -->
+		<Reference Include="System.Net.Http" />
+		<Reference Include="System.IO.Compression" />
+		<Reference Include="System.IO.Compression.FileSystem" />
+		<Reference Include="System.Runtime.Serialization" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Reference Include="$(VatSysDir)\bin\vatSys.exe">
+			<Private>false</Private>
+		</Reference>
+	</ItemGroup>
+
+	<ItemGroup>
+		<InternalsVisibleTo Include="MaxRumsey.PluginUpdater.Tests" />
+	</ItemGroup>
+</Project>

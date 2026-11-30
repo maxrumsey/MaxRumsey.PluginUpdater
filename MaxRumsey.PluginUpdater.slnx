@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="MaxRumsey.PluginUpdater/MaxRumsey.PluginUpdater.csproj" />
+  <Project Path="MaxRumsey.PluginUpdater.OpenTelemetry/MaxRumsey.PluginUpdater.OpenTelemetry.csproj" />
+  <Project Path="MaxRumsey.PluginUpdater.Tool/MaxRumsey.PluginUpdater.Tool.csproj" />
+  <Project Path="MaxRumsey.PluginUpdater.Tests/MaxRumsey.PluginUpdater.Tests.csproj" />
+</Solution>
