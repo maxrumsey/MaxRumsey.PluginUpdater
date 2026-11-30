@@ -162,8 +162,9 @@ namespace MaxRumsey.PluginUpdater
         /// <summary>
         /// Polls <paramref name="url"/> (HTTPS only), which must return <c>VERSION</c> or <c>VERSION#DOWNLOAD_URL</c>,
         /// and returns true when an update should be installed. Returns false when the remote is not newer, when the
-        /// remote version previously failed to install, when this session's attempt cap is reached, or when an update
-        /// loop is detected (we already hot-swapped to a build claiming that version, yet it reports an older one).
+        /// remote version previously failed to install, when this session's attempt cap is reached, when an update
+        /// loop is detected (we already hot-swapped to a build claiming that version, yet it reports an older one), or
+        /// when the plugin directory is not writable (e.g. under Program Files without elevation), so nothing is downloaded.
         /// Network and HTTP errors are thrown (<see cref="System.Net.Http.HttpRequestException"/>, <see cref="OperationCanceledException"/>).
         /// </summary>
         public async Task<bool> CheckForUpdateAsync(string url, Version currentVersion, CancellationToken cancellationToken = default)
@@ -194,7 +195,7 @@ namespace MaxRumsey.PluginUpdater
                 var update = ShouldUpdate(currentVersion, remote, out var reason);
                 op.SetTag("version.remote", remote.ToString()).SetTag("update.available", update).SetTag("update.reason", reason)
                   .SetTag("download_url.supplied", downloadUrl != null);
-                UpdaterLog.Write(reason == "loop_detected" ? UpdaterLogLevel.Warning : UpdaterLogLevel.Information, Name, "check." + reason,
+                UpdaterLog.Write(reason is "loop_detected" or "not_writable" ? UpdaterLogLevel.Warning : UpdaterLogLevel.Information, Name, "check." + reason,
                     "Version check: current {Current}, remote {Remote}: {Decision}", null,
                     new (string, object?)[] { ("Current", currentVersion.ToString()), ("Remote", remote.ToString()), ("Decision", reason), ("UpdateAvailable", update) });
                 return update;
@@ -237,6 +238,16 @@ namespace MaxRumsey.PluginUpdater
             }
 
             if (snapshot.AttemptsThisSession >= _options.MaxAttemptsPerSession) { reason = "attempt_limit"; return false; }
+
+            // Installing would be refused anyway, so don't download (again, on every start).
+            if (!FileTransaction.IsWritable(PluginDirectory, out var notWritable))
+            {
+                UpdaterLog.Warn(Name, "check.not_writable", "Plugin directory {Directory} is not writable, so {Remote} can't be installed: {Reason}",
+                    ("Directory", PluginDirectory), ("Remote", remote.ToString()), ("Reason", notWritable));
+                reason = "not_writable";
+                return false;
+            }
+
             reason = "newer";
             return true;
         }

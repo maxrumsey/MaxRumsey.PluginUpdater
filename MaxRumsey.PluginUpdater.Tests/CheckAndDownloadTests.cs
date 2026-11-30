@@ -228,6 +228,36 @@ namespace MaxRumsey.PluginUpdater.Tests
         }
 
         [Fact]
+        public async Task Unwritable_plugin_directory_is_not_offered_an_update()
+        {
+            _http.Text(VersionUrl, "5.0#" + ZipUrl);
+            var u = Init();
+
+            // Simulate Program Files without elevation: deny creating files in the plugin directory.
+            var dir = new DirectoryInfo(u.PluginDirectory);
+            var deny = new System.Security.AccessControl.FileSystemAccessRule(
+                System.Security.Principal.WindowsIdentity.GetCurrent().User!,
+                System.Security.AccessControl.FileSystemRights.CreateFiles,
+                System.Security.AccessControl.AccessControlType.Deny);
+            var acl = dir.GetAccessControl();
+            acl.AddAccessRule(deny);
+            dir.SetAccessControl(acl);
+            try
+            {
+                Assert.False(await u.CheckForUpdateAsync(VersionUrl, new Version(1, 0)));
+            }
+            finally
+            {
+                acl = dir.GetAccessControl();
+                acl.RemoveAccessRule(deny);
+                dir.SetAccessControl(acl);
+            }
+
+            // Once writable again, the update is offered.
+            Assert.True(await u.CheckForUpdateAsync(VersionUrl, new Version(1, 0)));
+        }
+
+        [Fact]
         public async Task Download_without_url_throws()
         {
             _http.Text(VersionUrl, "5.0");

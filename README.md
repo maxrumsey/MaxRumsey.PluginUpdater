@@ -27,7 +27,7 @@ Breaking one of these usually gives `RestartRequired` or `Refused`, not a broken
 - **`IDisposable`:** your plugin implements it, and `Dispose` stops all threads, timers and event subscriptions.
 - **`AssemblyVersion`:** every changed DLL needs a new one. When any DLL changes, the plugin's own assembly needs one too. Changed native DLLs that are already loaded need a restart.
 - **Plugin location:** use `Updater.GetInstalledLocation`, not `Assembly.Location`, to find files next to the plugin.
-- **Plugin directory:** it must be writable. Only files listed in a manifest are changed or removed.
+- **Plugin directory:** it must be writable (e.g. not under Program Files without elevation). If it isn't, `CheckForUpdateAsync` returns false and logs `check.not_writable`, and nothing is downloaded. Only files listed in a manifest are changed or removed.
 - **HTTPS only:** both the version endpoint and the download URL must use HTTPS. The zip holds the release at its root, and every file in it must be in the manifest.
 - **New build's version:** after updating, the plugin must report at least the version the endpoint advertised. Otherwise the updater treats it as an update loop and marks that version failed.
 - **Failed versions:** a version that fails to install is never retried. Each plugin gets 2 attempts per session.
