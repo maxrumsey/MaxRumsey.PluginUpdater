@@ -1,0 +1,66 @@
+# Builds and tests MaxRumsey.PluginUpdater.
+# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-net
+
+name: Build
+
+on:
+  push:
+    branches:
+      - master
+      - main
+  pull_request:
+    branches:
+      - master
+      - main
+  workflow_dispatch:
+
+jobs:
+  build:
+
+    runs-on: windows-latest
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    # .slnx needs SDK >= 9.0.200; 8.0.x provides the runtime for the net8.0 plugin-sign tool.
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: |
+          8.0.x
+          10.0.x
+
+    - name: Download and install vatSys
+      run: |
+        curl https://vatsys.sawbe.com/downloads/vatSysSetup.zip -o vatsys.zip
+        7z x vatsys.zip
+        mkdir ${{ runner.temp }}\vatsys
+        msiexec /a vatSysSetup.msi /qb TARGETDIR=${{ runner.temp }}\vatsys
+
+    - name: Restore
+      run: dotnet restore MaxRumsey.PluginUpdater.slnx
+
+    - name: Build
+      run: dotnet build MaxRumsey.PluginUpdater.slnx -c Release --no-restore "-p:VatSysDir=${{ runner.temp }}\vatsys"
+
+    - name: Test
+      run: dotnet test MaxRumsey.PluginUpdater.slnx -c Release --no-build "-p:VatSysDir=${{ runner.temp }}\vatsys" --logger trx --results-directory TestResults
+
+    - name: Upload test results
+      if: ${{ always() }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: TestResults
+        path: TestResults/
+
+    - name: Upload build output
+      uses: actions/upload-artifact@v4
+      with:
+        name: PluginUpdater-${{ github.sha }}
+        path: |
+          MaxRumsey.PluginUpdater/bin/Release/net481/
+          MaxRumsey.PluginUpdater.OpenTelemetry/bin/Release/net481/
+          MaxRumsey.PluginUpdater.Tool/bin/Release/net8.0/
