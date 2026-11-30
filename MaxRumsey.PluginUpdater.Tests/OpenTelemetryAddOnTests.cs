@@ -58,6 +58,26 @@ namespace MaxRumsey.PluginUpdater.Tests
         public bool AnyBodyContains(string path, string text) =>
             Received.Where(r => r.Path == path).Any(r => Encoding.UTF8.GetString(r.Body).IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0);
 
+        /// <summary>What was received, with the printable strings from each body, for assertion messages.</summary>
+        public string Dump()
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine($"Environment: TEMP={System.IO.Path.GetTempPath()} USERPROFILE={Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)}");
+            foreach (var r in Received.OrderBy(r => r.Path, StringComparer.Ordinal))
+            {
+                sb.AppendLine($"--- {r.Path} ({r.ContentType}, {r.Body.Length} bytes, key={r.ApiKey ?? "<none>"})");
+                var run = new StringBuilder();
+                foreach (var ch in Encoding.UTF8.GetString(r.Body))
+                {
+                    if (!char.IsControl(ch) && ch != '�') { run.Append(ch); continue; }
+                    if (run.Length >= 4) sb.Append("  ").AppendLine(run.ToString());
+                    run.Clear();
+                }
+                if (run.Length >= 4) sb.Append("  ").AppendLine(run.ToString());
+            }
+            return sb.ToString();
+        }
+
         public void Dispose()
         {
             _listener.Stop();
@@ -123,13 +143,13 @@ namespace MaxRumsey.PluginUpdater.Tests
             Release.CreateSigned(staged, key, version: 2);
 
             var u = Init(plugin);
-            Assert.True(await u.CheckForUpdateAsync(VersionUrl, new Version(1, 0)));
+            Assert.True(await u.CheckForUpdateAsync(VersionUrl, new Version(1, 0)), "CheckForUpdateAsync did not report an update");
             u.RegisterFolder(staged);
             await u.VerifyIntegrityAsync(PublicKey.Export(key));
             using (new FileStream(Path.Combine(plugin, "obsolete.dat"), FileMode.Open, FileAccess.Read, FileShare.Read))
                 Assert.Equal(HotswapStatus.RolledBack, (await u.InstallForRestartAsync()).Status);
 
-            Assert.True(UpdaterTelemetry.ForceFlush(TimeSpan.FromSeconds(15)));
+            Assert.True(UpdaterTelemetry.ForceFlush(TimeSpan.FromSeconds(15)), "ForceFlush timed out or failed\n" + collector.Dump());
             UpdaterTelemetry.Disable();
             Assert.False(UpdaterTelemetry.IsEnabled);
 
@@ -137,16 +157,19 @@ namespace MaxRumsey.PluginUpdater.Tests
             Assert.Contains(collector.Received, r => r.Path == "/v1/logs" && r.ContentType.StartsWith("application/x-protobuf", StringComparison.Ordinal));
             Assert.All(collector.Received, r => Assert.Equal("test-key", r.ApiKey));
 
-            Assert.True(collector.AnyBodyContains("/v1/traces", "updater.check_for_update"));
-            Assert.True(collector.AnyBodyContains("/v1/traces", "updater.hotswap.apply_files"));
-            Assert.True(collector.AnyBodyContains("/v1/traces", "vatSys-test"));
-            Assert.True(collector.AnyBodyContains("/v1/logs", "check.newer"));
-            Assert.True(collector.AnyBodyContains("/v1/logs", "rollback.completed"));
-            Assert.True(collector.AnyBodyContains("/v1/logs", "%USERPROFILE%"));
+            void AssertBody(string path, string text) =>
+                Assert.True(collector.AnyBodyContains(path, text), $"{path} has no body containing '{text}'\n{collector.Dump()}");
+
+            AssertBody("/v1/traces", "updater.check_for_update");
+            AssertBody("/v1/traces", "updater.hotswap.apply_files");
+            AssertBody("/v1/traces", "vatSys-test");
+            AssertBody("/v1/logs", "check.newer");
+            AssertBody("/v1/logs", "rollback.completed");
+            AssertBody("/v1/logs", "%USERPROFILE%");
 
             var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            Assert.False(collector.AnyBodyContains("/v1/logs", profile), "user profile path leaked into logs");
-            Assert.False(collector.AnyBodyContains("/v1/traces", profile), "user profile path leaked into traces");
+            Assert.False(collector.AnyBodyContains("/v1/logs", profile), "user profile path leaked into logs\n" + collector.Dump());
+            Assert.False(collector.AnyBodyContains("/v1/traces", profile), "user profile path leaked into traces\n" + collector.Dump());
         }
 
         [Fact]
