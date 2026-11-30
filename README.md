@@ -17,7 +17,22 @@ dotnet build MaxRumsey.PluginUpdater.slnx -c Release -p:VatSysDir="C:\path\to\va
 dotnet test  MaxRumsey.PluginUpdater.slnx -c Release -p:VatSysDir="C:\path\to\vatSys"
 ```
 
-Your plugin must implement `IDisposable` to be hot-swappable. `Dispose` must stop every thread, timer, and event subscription.
+## Key assumptions
+
+Breaking one of these usually gives `RestartRequired` or `Refused`, not a broken install.
+
+- **vatSys internals:** hot-swap reflects into vatSys's plugin host. If a vatSys update changes it, hot-swap turns off, but `InstallForRestartAsync` still works.
+- **UI thread:** call `Initialise` from the plugin constructor, which runs on the UI thread. The swap runs on that thread.
+- **Once per session:** each plugin can be hot-swapped once per vatSys session, and only one swap runs at a time across all plugins. Old assemblies stay in memory until restart.
+- **`IDisposable`:** your plugin implements it, and `Dispose` stops all threads, timers and event subscriptions.
+- **`AssemblyVersion`:** every changed DLL needs a new one. When any DLL changes, the plugin's own assembly needs one too. Changed native DLLs that are already loaded need a restart.
+- **Plugin location:** use `Updater.GetInstalledLocation`, not `Assembly.Location`, to find files next to the plugin.
+- **Plugin directory:** it must be writable. Only files listed in a manifest are changed or removed.
+- **HTTPS only:** both the version endpoint and the download URL must use HTTPS. The zip holds the release at its root, and every file in it must be in the manifest.
+- **New build's version:** after updating, the plugin must report at least the version the endpoint advertised. Otherwise the updater treats it as an update loop and marks that version failed.
+- **Failed versions:** a version that fails to install is never retried. Each plugin gets 2 attempts per session.
+- **Signing key:** keep the private key offline. To rotate it, ship the new public key in a release signed with the old key.
+- **State:** state lives in `%LOCALAPPDATA%\MaxRumsey.PluginUpdater`, which must never be inside a vatSys Plugins directory. Replaced files become `*.<timestamp>.old` and are deleted on the next start.
 
 ## Production use
 
