@@ -132,7 +132,7 @@ namespace MaxRumsey.PluginUpdater.Tests
             Assert.True(UpdaterTelemetry.IsEnabled);
             Assert.Equal(UpdaterTelemetryStatusKind.AlreadyEnabled, UpdaterTelemetry.Enable().Kind);
 
-            // A check, then an install that rolls back on a locked file (its IOException names a user-profile path).
+            // A check, then an install that rolls back on a locked file.
             _http.Text(VersionUrl, "2.0");
             using var key = Release.NewKey();
             var plugin = _tmp.Sub("plugin");
@@ -148,6 +148,14 @@ namespace MaxRumsey.PluginUpdater.Tests
             await u.VerifyIntegrityAsync(PublicKey.Export(key));
             using (new FileStream(Path.Combine(plugin, "obsolete.dat"), FileMode.Open, FileAccess.Read, FileShare.Read))
                 Assert.Equal(HotswapStatus.RolledBack, (await u.InstallForRestartAsync()).Status);
+
+            // Emit a user-profile path explicitly. Nothing above is guaranteed to: File.Move's IOException carries no
+            // path, and stack-trace source paths are only under the profile on a dev machine, not on CI.
+            var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var secret = Path.Combine(profile, "secret", "x.dll");
+            UpdaterLog.Warn("GUI", "test.path", "Could not open {Path}", ("Path", secret));
+            using (var op = UpdaterLog.StartOperation("test.op", "GUI", ("start", secret)))
+                op.Fail("failed at " + secret);
 
             Assert.True(UpdaterTelemetry.ForceFlush(TimeSpan.FromSeconds(15)), "ForceFlush timed out or failed\n" + collector.Dump());
             UpdaterTelemetry.Disable();
@@ -165,9 +173,9 @@ namespace MaxRumsey.PluginUpdater.Tests
             AssertBody("/v1/traces", "vatSys-test");
             AssertBody("/v1/logs", "check.newer");
             AssertBody("/v1/logs", "rollback.completed");
-            AssertBody("/v1/logs", "%USERPROFILE%");
+            AssertBody("/v1/logs", @"%USERPROFILE%\secret\x.dll");
+            AssertBody("/v1/traces", @"%USERPROFILE%\secret\x.dll");
 
-            var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             Assert.False(collector.AnyBodyContains("/v1/logs", profile), "user profile path leaked into logs\n" + collector.Dump());
             Assert.False(collector.AnyBodyContains("/v1/traces", profile), "user profile path leaked into traces\n" + collector.Dump());
         }

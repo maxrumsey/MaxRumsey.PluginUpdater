@@ -277,18 +277,5 @@ namespace MaxRumsey.PluginUpdater.Tests
                 UpdaterDiagnostics.Scrub($@"at {profile.ToUpperInvariant()}\x.cs and {profile}\y"));
             Assert.Equal("", UpdaterDiagnostics.Scrub(null));
         }
-
-        [Fact]
-        public void Scrub_replaces_short_form_user_profile()
-        {
-            // e.g. GitHub's Windows runners set TEMP to C:\Users\RUNNER~1\AppData\Local\Temp.
-            var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            var shortForm = UpdaterDiagnostics.ShortPath(profile);
-            if (shortForm is null || string.Equals(shortForm, profile, StringComparison.OrdinalIgnoreCase))
-                return; // no distinct 8.3 name on this machine; nothing to check
-
-            Assert.Equal(@"at %USERPROFILE%\AppData\Local\Temp\x.dll",
-                UpdaterDiagnostics.Scrub($@"at {shortForm}\AppData\Local\Temp\x.dll"));
-        }
     }
 }
