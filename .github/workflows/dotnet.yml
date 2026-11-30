@@ -19,6 +19,10 @@ jobs:
 
     runs-on: windows-latest
 
+    # contents: write lets the release step create tags and releases.
+    permissions:
+      contents: write
+
     steps:
     - name: Checkout
       uses: actions/checkout@v4
@@ -64,3 +68,31 @@ jobs:
           MaxRumsey.PluginUpdater/bin/Release/net481/
           MaxRumsey.PluginUpdater.OpenTelemetry/bin/Release/net481/
           MaxRumsey.PluginUpdater.Tool/bin/Release/net8.0/
+
+    # On every push to master/main (after tests pass), publish a GitHub release with the DLLs.
+    # AssemblyVersion is fixed forever, so releases are identified by run number + commit.
+    - name: Package release assets
+      if: ${{ github.event_name == 'push' }}
+      shell: pwsh
+      run: |
+        $out = "release-assets"
+        New-Item -ItemType Directory -Force $out | Out-Null
+        Copy-Item MaxRumsey.PluginUpdater/bin/Release/net481/MaxRumsey.PluginUpdater.dll $out/
+        Copy-Item MaxRumsey.PluginUpdater.OpenTelemetry/bin/Release/net481/MaxRumsey.PluginUpdater.OpenTelemetry.dll $out/
+        # Full outputs (with dependencies / pdbs / xml docs) as zips.
+        Compress-Archive -Path MaxRumsey.PluginUpdater/bin/Release/net481/* -DestinationPath $out/MaxRumsey.PluginUpdater.zip
+        Compress-Archive -Path MaxRumsey.PluginUpdater.OpenTelemetry/bin/Release/net481/* -DestinationPath $out/MaxRumsey.PluginUpdater.OpenTelemetry.zip
+        Compress-Archive -Path MaxRumsey.PluginUpdater.Tool/bin/Release/net8.0/* -DestinationPath $out/plugin-sign.zip
+
+    - name: Create GitHub release
+      if: ${{ github.event_name == 'push' }}
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        $tag = "build-${{ github.run_number }}"
+        $short = "${{ github.sha }}".Substring(0, 7)
+        gh release create $tag (Get-ChildItem release-assets/*).FullName `
+          --target "${{ github.sha }}" `
+          --title "Build ${{ github.run_number }} ($short)" `
+          --generate-notes
